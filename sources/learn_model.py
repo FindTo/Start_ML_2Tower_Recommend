@@ -68,7 +68,7 @@ def get_embedd_df(is_csv=False, sep=';'):
     print(embedds.head())
     return embedds
 
-def get_vector_df(post_embed, feed_n_lines=1512000, is_csv=False, sep=';'):
+def get_vector_df(post_embed, feed_n_lines=1512000, is_csv=False, is_hist_feed=False, sep=';'):
 
     if is_csv:
 
@@ -76,18 +76,36 @@ def get_vector_df(post_embed, feed_n_lines=1512000, is_csv=False, sep=';'):
         print('user_df_encoded_for_2towers.csv is loaded')
         post_features = pd.read_csv('post_df_encoded_for_2towers.csv', sep=sep)
         print('post_df_encoded_for_2towers.csv is loaded')
-        feed_encoded = pd.read_csv('feed_df_encoded_for_2towers.csv', sep=sep)
-        print('feed_df_encoded_for_2towers.csv is loaded')
+
+        if is_hist_feed:
+
+            feed_encoded = pd.read_csv('feed_df_encoded_for_2towers.csv', sep=sep)
+            print('feed_df_encoded_for_2towers.csv is loaded')
+        else: 
+            feed_encoded = pd.read_csv('feed_df_encoded_for_history.csv', sep=sep)
+            print('feed_df_encoded_for_history.csv is loaded')
 
         return user_features, post_features, feed_encoded
+        
     else:
 
         # Download source dataframes from the DB
         user = get_user_df()
         post = get_post_df()
 
-        feed = pd.read_sql(f"SELECT * FROM public.feed_data order by random() LIMIT {feed_n_lines};",
-                           os.getenv('DATABASE_URL'))
+        feed = pd.read_sql(f"""WITH user_sample AS (
+                                    SELECT *
+                                    FROM (
+                                        SELECT *,
+                                            ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY RANDOM()) AS rn
+                                        FROM public.feed_data
+                                    ) t
+                                    WHERE rn <= 20
+                                )
+                                SELECT *
+                                FROM user_sample
+                                LIMIT 3265000;""",
+                        os.getenv('DATABASE_URL'))
 
         feed = feed.drop_duplicates()
         print(feed.head())
@@ -320,7 +338,12 @@ def get_vector_df(post_embed, feed_n_lines=1512000, is_csv=False, sep=';'):
 
         user_features.to_csv('user_df_encoded_for_2towers.csv', index=False, sep=';')
         post_features.to_csv('post_df_encoded_for_2towers.csv', index=False, sep=';')
-        feed_encoded.to_csv('feed_df_encoded_for_2towers.csv', index=False, sep=';')
+        
+        if is_hist_feed:
+
+            feed_encoded.to_csv('feed_df_encoded_for_history.csv', index=False, sep=';')
+        else: 
+            feed_encoded.to_csv('feed_df_encoded_for_2towers.csv', index=False, sep=';')
 
     return user_features, post_features, feed_encoded
 
@@ -857,12 +880,36 @@ class UserTower(nn.Module):
         )
         self.history_transformer = nn.TransformerEncoder(encoder_layer, num_layers=num_layers)
 
+        class MultiGatedFusion(nn.Module):
+            def __init__(self, emb_dim):
+                super().__init__()
+                # Gate per each embedding dimension
+                self.gate = nn.Sequential(
+                    nn.Linear(emb_dim * 2 + 1, emb_dim),
+                    nn.Sigmoid()
+                )
+
+            def forward(self, static_emb, hist_emb, hist_mask):
+                """
+                static_emb: [B, d]
+                hist_emb:   [B, d]
+                hist_mask:  [B, H] (0=padding, 1=real record)
+                """
+                B, H = hist_mask.shape
+
+                # Percent of the filled positions in history
+                fill_ratio = hist_mask.sum(dim=1, keepdim=True).float() / H  # [B,1], в [0,1]
+
+                # Input: static embeding + historical + fill_ratio
+                gate_input = torch.cat([static_emb, hist_emb, fill_ratio], dim=1)  # [B, 2*d + 1]
+                alpha = self.gate(gate_input)  # [B, d]
+
+                # Fuse data
+                fused = alpha * hist_emb + (1 - alpha) * static_emb
+                return fused
+
         # Final MLP to fuse static + history
-        self.fusion = nn.Sequential(
-            nn.Linear(embedding_dim * 2, embedding_dim),
-            nn.LayerNorm(embedding_dim),
-            nn.ReLU()
-        )
+        self.fusion = MultiGatedFusion(self.embedding_dim)
 
     @staticmethod
     def get_sin_cos_positional_encoding(seq_len, embed_dim, device="cpu"):
@@ -938,7 +985,9 @@ class UserTower(nn.Module):
         hist_emb = hist_out_masked.sum(dim=1) / (hist_mask.sum(dim=1) + 1e-6)
 
         # --- Fusion ---
-        user_final = self.fusion(torch.cat([static_emb, hist_emb], dim=1))  # [B, embedding_dim]
+        # hist_mask [B, H, 1] - remove extra dimension
+        # Fuse static and hidtorical embeddings
+        user_final = self.fusion(static_emb, hist_emb, hist_mask.squeeze(2))
 
         return user_final
 
@@ -1290,9 +1339,7 @@ def whole_train_valid_cycle(train_loader,
     # If model is presented locally
     if not is_new_model:
 
-        towers_state_dict = torch.load(
-            '2Towers_cosine_4layer_drop_1_3_3_2_BCE_dec_1e4.pt',
-            weights_only=True)
+        towers_state_dict = torch.load(os.getenv('NN_MODEL_NAME'))
         model.load_state_dict(towers_state_dict)
 
     model.to(device)
