@@ -1,10 +1,11 @@
 import pandas as pd
 from learn_model import get_user_df
-from sqlalchemy import create_engine, MetaData, Table, Column, Integer, REAL, VARCHAR
+from sqlalchemy import create_engine, MetaData, Table, Column, Integer, REAL, VARCHAR, text
 from io import StringIO
 import gc
 import os
 from tqdm import tqdm
+import math
 from dotenv import load_dotenv
 
 # Load env variables
@@ -98,10 +99,20 @@ def df_to_sql(df, name, if_exists: str = 'replace', dtype: dict | None = None, c
     return 0
 
 
+
 # Send .csv file to PostgreSQL using chunks and fast COPY method
 def csv_to_sql(csv_path: str, table_name: str, type_map: dict, chunksize=5000, sep=";"):
 
-    engine = create_engine(os.getenv("DATABASE_URL"), pool_pre_ping=True)
+    engine = create_engine( os.getenv("DATABASE_URL"), 
+                            pool_pre_ping=True,
+                            connect_args={
+                                # Enable TCP keepalives to reduce idle disconnects
+                                "keepalives": 1,
+                                "keepalives_idle": 30,
+                                "keepalives_interval": 10,
+                                "keepalives_count": 5
+                                        }
+                            )
     metadata = MetaData()
 
     try:
@@ -144,26 +155,57 @@ def csv_to_sql(csv_path: str, table_name: str, type_map: dict, chunksize=5000, s
             buffer = StringIO()
             chunk.to_csv(buffer, sep=sep, index=False, header=False)
             buffer.seek(0)
+            
+            # Copy buffer to the SQL table with simple retry on disconnects
+            max_retries = 3
+            attempt = 0
 
-            # Copy buffer to the SQL table
-            cursor.copy_expert(
-                f"COPY {table_name} FROM STDIN WITH (FORMAT csv, DELIMITER '{sep}')",
-                buffer
-            )
+            while True:
+                try:
+
+                    # Copy buffer to the SQL table
+                    cursor.copy_expert(
+                        f"COPY {table_name} FROM STDIN WITH (FORMAT csv, DELIMITER '{sep}')",
+                        buffer
+                    )
+                    conn.commit()
+                    break
+
+                except Exception as e:
+                    attempt += 1
+                    print(f"Error on chunk attempt {attempt}: {e}")
+                    if attempt >= max_retries:
+                        raise e
+                        
+                    # Reconnect and retry this chunk
+                    try:
+                        cursor.close()
+                    except Exception:
+                        pass
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+                    conn = engine.raw_connection()
+                    try:
+                        conn.autocommit = True
+                    except Exception:
+                        pass
+                    cursor = conn.cursor()
+                    buffer.seek(0)
 
             # Delete temp buffer, chunk and collect garbage
             buffer.close()
             del chunk
-            gc.collect()
 
         # Finish connection
-        conn.commit()
         cursor.close()
         conn.close()
         print("COPY completed successfully")
 
     finally:
         engine.dispose()
+
 
 # Load big DF from the DB using chunks - ORM approach
 def load_sql_df(table_name,
@@ -202,7 +244,6 @@ def load_sql_df(table_name,
     print(df.shape)
     return df
 
-
 def load_features(features_name) -> pd.DataFrame:
 
     engine = create_engine(os.getenv('DATABASE_URL'))
@@ -227,4 +268,3 @@ def load_features(features_name) -> pd.DataFrame:
         conn.close()
 
     return pd.concat(chunks, ignore_index=True)
-

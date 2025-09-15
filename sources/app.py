@@ -19,6 +19,8 @@ from learn_model import (ItemDataset,
                          USER_CAT_FEATURES, 
                          TwoTowerModel,
                          build_user_histories)
+from main_script import HISTORY_LENGTH, HISTORY_MAX_LIMIT
+                         
 from dotenv import load_dotenv
 import torch
 import numpy as np
@@ -131,7 +133,7 @@ def get_user_embedding( user_id: int,
                             user_histories: dict,
                             item_features: pd.DataFrame, 
                             item_cat: dict,
-                            lim_hist=8):
+                            lim_hist=5):
 
         item_cat_columns = item_cat
         item_num_columns = [x for x in item_features.columns if x not in item_cat_columns]
@@ -221,7 +223,8 @@ def get_user_embedding( user_id: int,
                                 time_indicator,
                                 user_hist_dict,
                                 post_df,
-                                ITEM_CAT_FEATURES)
+                                ITEM_CAT_FEATURES,
+                                lim_hist=HISTORY_LENGTH)
 
     # Retrieve embedding
     model.eval()
@@ -237,11 +240,6 @@ def get_user_embedding( user_id: int,
                                     )
 
     return embedding.cpu().numpy().squeeze().astype('float32')
-
-# Get normalized np vectors
-def normalize_vectors(vectors):
-    norms = np.linalg.norm(vectors, axis=1, keepdims=True)
-    return vectors / norms
 
 # Sigmoid np function
 def sigmoid(x):
@@ -287,11 +285,11 @@ user_df.set_index('user_id_idx', inplace=True)
 post_df = load_features(os.getenv('POST_FEATURES_NN'))
 item_dataset = ItemDataset(post_df,ITEM_CAT_FEATURES )
 
-# Create user histories dictionary (limited to 100 lines per user)
+# Create user histories dictionary (limited to 20 lines per user)
 # Use feed df with features - download from SQL table
 user_hist_dict=build_user_histories(load_sql_df(os.getenv('FEED_FEATURES_NN'),
                                                 FEED_FEATURES_TYPE_MAP),
-                                                max_history=100)
+                                                max_history=HISTORY_MAX_LIMIT)
 
 # Load 2Tower model
 model = load_models(os.getenv('NN_MODEL_NAME'))

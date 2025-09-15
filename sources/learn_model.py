@@ -35,8 +35,6 @@ ITEM_CAT_FEATURES = {
 ITEM_NUM_FEATURES_CNT = 131
 TIME_FEATURES_CNT = 8
 
-HISTORY_LENGTH = 8
-
 EMBEDDING_DIM = 64
 BATCH_SIZE = 256
 N_EPOCHS = 7
@@ -68,7 +66,12 @@ def get_embedd_df(is_csv=False, sep=';'):
     print(embedds.head())
     return embedds
 
-def get_vector_df(post_embed, feed_n_lines=1512000, is_csv=False, is_hist_feed=False, sep=';'):
+def get_vector_df(  post_embed, 
+                    feed_n_lines=3265000, 
+                    lim_hist=20,
+                    is_csv=False, 
+                    is_hist_feed=False, 
+                    sep=';'):
 
     if is_csv:
 
@@ -100,11 +103,11 @@ def get_vector_df(post_embed, feed_n_lines=1512000, is_csv=False, is_hist_feed=F
                                             ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY RANDOM()) AS rn
                                         FROM public.feed_data
                                     ) t
-                                    WHERE rn <= 20
+                                    WHERE rn <= {lim_hist}
                                 )
                                 SELECT *
                                 FROM user_sample
-                                LIMIT 3265000;""",
+                                LIMIT {feed_n_lines};""",
                         os.getenv('DATABASE_URL'))
 
         feed = feed.drop_duplicates()
@@ -816,7 +819,7 @@ class UserTower(nn.Module):
             history_length: int = 5,
             n_head: int = 4,
             num_layers: int = 2,
-            dropout : float = 0.3,
+            dropout : float = 0.2,
     ):
         """
         user_cat_features: dict with categorical user features {feature_name: {'vocab_size', 'embed_dim'}}
