@@ -39,6 +39,8 @@ EMBEDDING_DIM = 64
 BATCH_SIZE = 256
 N_EPOCHS = 7
 LEARNING_RATE = 1e-3
+HISTORY_LENGTH = 5
+HISTORY_MAX_LIMIT = 40
 
 # Download user's data from the SQL database
 def get_user_df():
@@ -616,7 +618,7 @@ class ItemDataset(Dataset):
         return item_cat, item_num, item_id
 
 
-def build_user_histories(feed_encoded: pd.DataFrame, max_history: int = 100):
+def build_user_histories(feed_encoded: pd.DataFrame, max_history: int = 40):
     """
     Build user history pool for Transformer-based UserTower.
     For each user, store their events sorted by time_indicator.
@@ -819,7 +821,7 @@ class UserTower(nn.Module):
             history_length: int = 5,
             n_head: int = 4,
             num_layers: int = 2,
-            dropout : float = 0.2,
+            dropout : float = 0.3,
     ):
         """
         user_cat_features: dict with categorical user features {feature_name: {'vocab_size', 'embed_dim'}}

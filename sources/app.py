@@ -18,8 +18,9 @@ from learn_model import (ItemDataset,
                          ITEM_CAT_FEATURES,
                          USER_CAT_FEATURES, 
                          TwoTowerModel,
-                         build_user_histories)
-from main_script import HISTORY_LENGTH, HISTORY_MAX_LIMIT
+                         build_user_histories,
+                         HISTORY_LENGTH,
+                         HISTORY_MAX_LIMIT)
                          
 from dotenv import load_dotenv
 import torch

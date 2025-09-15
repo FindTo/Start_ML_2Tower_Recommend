@@ -6,8 +6,9 @@ from learn_model import (autoencoder_train,
                          InteractionDatasetWithHistory,
                          whole_train_valid_cycle,
                          USER_CAT_FEATURES,
-                         ITEM_CAT_FEATURES
-                         )
+                         ITEM_CAT_FEATURES,
+                         HISTORY_LENGTH,
+                         HISTORY_MAX_LIMIT)
 
 from get_post_embeddings import make_roberta_embeddings, get_128d_embeddings
 from get_features_table import (csv_to_sql, 
@@ -21,8 +22,6 @@ import os
 N_EPOCHS = 3
 LEARNING_RATE = 1e-3
 BATCH_SIZE=256
-HISTORY_LENGTH = 5
-HISTORY_MAX_LIMIT = 40
 IS_NEW_MODEL=False
 
 if __name__ == "__main__":
