@@ -39,8 +39,8 @@ EMBEDDING_DIM = 64
 BATCH_SIZE = 256
 N_EPOCHS = 7
 LEARNING_RATE = 1e-3
-HISTORY_LENGTH = 5
-HISTORY_MAX_LIMIT = 40
+HISTORY_LENGTH = 4
+HISTORY_MAX_LIMIT = 20
 
 # Download user's data from the SQL database
 def get_user_df():
@@ -72,7 +72,6 @@ def get_vector_df(  post_embed,
                     feed_n_lines=3265000, 
                     lim_hist=20,
                     is_csv=False, 
-                    is_hist_feed=False, 
                     sep=';'):
 
     if is_csv:
@@ -81,14 +80,8 @@ def get_vector_df(  post_embed,
         print('user_df_encoded_for_2towers.csv is loaded')
         post_features = pd.read_csv('post_df_encoded_for_2towers.csv', sep=sep)
         print('post_df_encoded_for_2towers.csv is loaded')
-
-        if is_hist_feed:
-
-            feed_encoded = pd.read_csv('feed_df_encoded_for_2towers.csv', sep=sep)
-            print('feed_df_encoded_for_2towers.csv is loaded')
-        else: 
-            feed_encoded = pd.read_csv('feed_df_encoded_for_history.csv', sep=sep)
-            print('feed_df_encoded_for_history.csv is loaded')
+        feed_encoded = pd.read_csv('feed_df_encoded_for_2towers.csv', sep=sep)
+        print('feed_df_encoded_for_2towers.csv is loaded')
 
         return user_features, post_features, feed_encoded
         
@@ -343,12 +336,7 @@ def get_vector_df(  post_embed,
 
         user_features.to_csv('user_df_encoded_for_2towers.csv', index=False, sep=';')
         post_features.to_csv('post_df_encoded_for_2towers.csv', index=False, sep=';')
-        
-        if is_hist_feed:
-
-            feed_encoded.to_csv('feed_df_encoded_for_history.csv', index=False, sep=';')
-        else: 
-            feed_encoded.to_csv('feed_df_encoded_for_2towers.csv', index=False, sep=';')
+        feed_encoded.to_csv('feed_df_encoded_for_history.csv', index=False, sep=';')
 
     return user_features, post_features, feed_encoded
 
@@ -821,7 +809,7 @@ class UserTower(nn.Module):
             history_length: int = 5,
             n_head: int = 4,
             num_layers: int = 2,
-            dropout : float = 0.3,
+            dropout : float = 0.2,
     ):
         """
         user_cat_features: dict with categorical user features {feature_name: {'vocab_size', 'embed_dim'}}
@@ -1020,7 +1008,7 @@ class ItemTower(nn.Module):
             nn.Linear(total_embed_dim + ITEM_NUM_FEATURES_CNT, 128),
             nn.LayerNorm(128),
             nn.ReLU(),
-            nn.Dropout(p=0.3),
+            nn.Dropout(p=0.1),
         )
 
         self.fc2 = nn.Sequential(
