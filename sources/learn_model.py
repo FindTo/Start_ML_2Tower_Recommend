@@ -36,11 +36,11 @@ ITEM_NUM_FEATURES_CNT = 131
 TIME_FEATURES_CNT = 8
 
 EMBEDDING_DIM = 64
-BATCH_SIZE = 256
+BATCH_SIZE = 128
 N_EPOCHS = 7
 LEARNING_RATE = 1e-3
-HISTORY_LENGTH = 4
-HISTORY_MAX_LIMIT = 20
+HISTORY_LENGTH = 5
+HISTORY_MAX_LIMIT = 5
 
 # Download user's data from the SQL database
 def get_user_df():
@@ -336,7 +336,7 @@ def get_vector_df(  post_embed,
 
         user_features.to_csv('user_df_encoded_for_2towers.csv', index=False, sep=';')
         post_features.to_csv('post_df_encoded_for_2towers.csv', index=False, sep=';')
-        feed_encoded.to_csv('feed_df_encoded_for_history.csv', index=False, sep=';')
+        feed_encoded.to_csv('feed_df_encoded_for_2towers.csv', index=False, sep=';')
 
     return user_features, post_features, feed_encoded
 
@@ -1367,6 +1367,6 @@ def whole_train_valid_cycle(train_loader,
 
         plot_history(history)
 
-        torch.save(model.state_dict(), '2Towers_cosine_4layer_drop_1_3_3_2_BCE_dec_1e4.pt')
+        torch.save(model.state_dict(), os.getenv('NN_MODEL_NAME'))
 
     return model, history
